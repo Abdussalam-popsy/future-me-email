@@ -253,18 +253,36 @@ function sanitizeInput(str) {
             .replace(/<[^>]*>/g, '');
 }
 
+function getAllowedOrigin(origin, env) {
+  const fallback = 'https://futureme.dev';
+  if (origin === 'https://futureme.dev' || origin === 'https://www.futureme.dev') {
+    return origin;
+  }
+  if (env.ENVIRONMENT === 'development') {
+    try {
+      const hostname = new URL(origin).hostname;
+      if (hostname === 'localhost' || hostname === '127.0.0.1') {
+        return origin;
+      }
+    } catch {
+      // Malformed Origin; fall through to the default.
+    }
+  }
+  return fallback;
+}
+
 // Main Worker
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
-    // CORS headers — dynamic origin
     const origin = request.headers.get('Origin');
-    const allowedOrigin = origin?.includes('localhost') ? origin : 'https://futureme.dev';
+    const allowedOrigin = getAllowedOrigin(origin, env);
     const corsHeaders = {
       'Access-Control-Allow-Origin': allowedOrigin,
       'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type',
+      'Vary': 'Origin',
     };
 
     // Handle preflight
@@ -342,9 +360,8 @@ export default {
         const sanitizedMessage = sanitizeInput(message);
         const sanitizedSubject = sanitizeInput(subject);
 
-        // Verify Turnstile token (skip in local development)
-        const isLocalDev = origin?.includes('localhost');
-        const skipTurnstile = isLocalDev && cf_turnstile_response === 'dev-bypass-token';
+        // Verify Turnstile token (dev bypass only when explicitly enabled)
+        const skipTurnstile = env.ALLOW_DEV_BYPASS === 'true' && cf_turnstile_response === 'dev-bypass-token';
 
         if (!skipTurnstile) {
           if (!cf_turnstile_response) {

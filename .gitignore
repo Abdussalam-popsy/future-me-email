@@ -7,3 +7,4 @@ scheduledEmails.json
 .DS_Store
 .wrangler/
 everything-claude-code/
+.dev.vars
